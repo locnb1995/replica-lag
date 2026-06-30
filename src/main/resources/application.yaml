@@ -1,0 +1,57 @@
+spring:
+  application:
+    name: replica-lag
+  # Hai datasource: primary (đọc-ghi) và replica (chỉ đọc, là bản sao streaming của primary).
+  # Việc định tuyến read/write do RoutingDataSource quyết định dựa trên cờ readOnly của transaction.
+  datasource:
+    primary:
+      jdbc-url: jdbc:postgresql://localhost:5442/shop_db
+      username: admin
+      password: secret_password
+      driver-class-name: org.postgresql.Driver
+      pool-name: primary-pool
+      maximum-pool-size: 10
+    replica:
+      jdbc-url: jdbc:postgresql://localhost:5443/shop_db
+      username: admin
+      password: secret_password
+      driver-class-name: org.postgresql.Driver
+      pool-name: replica-pool
+      maximum-pool-size: 10
+      # Replica là standby chỉ đọc -> đặt connection ở chế độ read-only.
+      read-only: true
+  jpa:
+    hibernate:
+      # Hibernate sinh schema trên primary (transaction tạo bảng không readOnly -> đi vào primary),
+      # sau đó schema được nhân bản sang replica qua streaming replication.
+      ddl-auto: update
+    open-in-view: false
+    show-sql: true
+    properties:
+      hibernate:
+        jdbc:
+          batch_size: 20
+        order_inserts: true
+        order_updates: true
+
+logging:
+  level:
+    com.locnb2.replica_lag.infras.config.StickyPrimaryFilter: DEBUG
+
+app:
+  jwt:
+    secret: "change-this-super-secret-key-for-replica-lag-jwt-hs256-0123456789"
+    expiration-ms: 3600000
+  # Sau một thao tác ghi thành công, mọi request đọc trong cửa sổ này (ms) sẽ đi vào
+  # PRIMARY thay vì REPLICA để tránh "read-your-writes" violation do replica lag.
+  # Đặt >= replica lag P99 thực tế của môi trường. Default 500ms.
+  sticky-primary:
+    window-ms: 500
+  # Tài khoản admin được seed tự động lúc khởi động nếu chưa tồn tại (xem DataInitializer).
+  bootstrap:
+    admin:
+      enabled: true
+      customer-id: ADMIN
+      customer-name: SYSTEM ADMIN
+      username: admin
+      password: admin123

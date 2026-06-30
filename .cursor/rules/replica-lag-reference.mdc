@@ -1,0 +1,31 @@
+---
+description: Reference nhanh cho project replica-lag — kiến trúc, routing, API
+alwaysApply: true
+---
+
+# replica-lag — Project Reference
+
+Shop API (customer/product/order) nghiên cứu **PostgreSQL replica lag** + **sticky primary**.
+
+## Điểm khác biệt so với small-ledger
+- Dual datasource: primary `:5442` (RW), replica `:5443` (RO hot standby)
+- `RoutingDataSource` + `@Transactional(readOnly=true)` định tuyến đọc/ghi
+- `StickyPrimaryFilter` + header `X-Read-Primary` (HMAC-SHA256, TTL 500ms) — read-your-writes
+
+## Key files
+- `infras/config/DataSourceConfig.java`, `RoutingDataSource.java`, `StickyPrimaryFilter.java`, `ReadSourceContext.java`
+- `infras/security/SecurityConfig.java` — JWT + filter chain
+- `domain/service/*Service.java` — readOnly trên method đọc
+- `scripts/replica_lag_load_test.py` — benchmark miss rate
+
+## Roles
+- `ADMIN`: CRUD products, create customers, all orders
+- `CUSTOMER`: view products, own orders only (service-layer `ensureAccess`)
+
+## Run
+```bash
+docker compose up -d
+export JAVA_HOME=/Users/nguyenloc/Desktop/jdk/jdk-21.0.9.jdk/Contents/Home
+mvn -DskipTests clean package && java -jar target/replica-lag-0.0.1-SNAPSHOT.jar
+```
+Admin seed: `admin` / `admin123`
